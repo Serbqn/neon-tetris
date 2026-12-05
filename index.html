@@ -561,10 +561,13 @@
     // a small pretty sway, not an actual control
     var g = Math.max(-25, Math.min(25, e.gamma || 0)) / 25;
     var b = Math.max(-25, Math.min(25, (e.beta || 0) - 45)) / 25;
-    // bigger than before: with the pivot at board center this is a clear,
-    // gentle table-tilt (~6 deg each way) instead of an invisible nudge
-    gyro.ty = g * 0.10;
-    gyro.tx = b * 0.075;
+    // input dead zone: hand jitter (and the little lurch of tapping the
+    // screen) must NOT sway the table — only a deliberate lean does
+    if (Math.abs(g) < 0.14) g = 0;
+    if (Math.abs(b) < 0.14) b = 0;
+    // subtle by request: a pretty ~3 degree sway, not a control
+    gyro.ty = g * 0.055;
+    gyro.tx = b * 0.045;
   }
   var gyroAsked = false;
   function askGyroPermission() {
@@ -882,11 +885,11 @@
   // quick flick down = hard drop
   //
   // Sensitivity notes (from playtesting feedback):
-  //  * a 16px dead zone before EITHER axis engages, so a tap (which always
-  //    carries a couple of px of drift) never nudges the piece sideways
-  //  * horizontal movement is 1 cell per 1.35 board-widths instead of a strict
-  //    1:1 — on phones one column is only ~27px, so 1:1 felt twitchy
-  //  * dragging DOWN soft-drops one row per ~1.4 board-widths (the missing
+  //  * a 28px dead zone before EITHER axis engages, so a tap (which always
+  //    carries some drift) never nudges the piece sideways — a tap only rotates
+  //  * horizontal movement is 1 cell per 2.2 board-widths of deliberate drag
+  //    (~60px in portrait) — a sloppy tap can never reach this, only a swipe
+  //  * dragging DOWN soft-drops one row per ~2.2 board-widths (the missing
   //    "move down" control), and only a FAST flick (velocity-based) hard-drops,
   //    so a slow careful drop never slams the piece
   var touch = null;
@@ -908,16 +911,16 @@
     var t = e.touches[0];
     var w = cellPx();
     // dead zone: neither axis engages until the finger really committed
-    if (!touch.hOn && Math.abs(t.clientX - touch.x) > 16) { touch.hOn = true; touch.lastX = t.clientX; }
-    if (!touch.vOn && Math.abs(t.clientY - touch.y) > 16) { touch.vOn = true; touch.lastY = t.clientY; }
+    if (!touch.hOn && Math.abs(t.clientX - touch.x) > 28) { touch.hOn = true; touch.lastX = t.clientX; }
+    if (!touch.vOn && Math.abs(t.clientY - touch.y) > 28) { touch.vOn = true; touch.lastY = t.clientY; }
     if (touch.hOn) {
-      var step = w * 1.35;
+      var step = w * 2.2;
       var dx = t.clientX - touch.lastX;
       while (dx <= -step) { tryMove(-1, 0); touch.lastX += step; dx += step; touch.moved = true; }
       while (dx >= step)  { tryMove(1, 0);  touch.lastX -= step; dx -= step; touch.moved = true; }
     }
     if (touch.vOn) {
-      var vstep = w * 1.4;
+      var vstep = w * 2.2;
       var dy = t.clientY - touch.lastY;
       // only downward drags soft-drop; dragging back up does nothing
       while (dy >= vstep) {
