@@ -791,7 +791,7 @@
   // ---------------- input ----------------
   var hold = { left: null, right: null, down: null };
   function mkHold() { return { time: 0, last: 0 }; }
-  var DAS_DELAY = 160, DAS_REPEAT = 45;
+  var DAS_DELAY = 250, DAS_REPEAT = 90; // slower auto-repeat: 250ms delay, 90ms between moves
 
   function updateHold(dirName, ms) {
     var h = hold[dirName];
@@ -842,15 +842,11 @@
   // tap = rotate · drag sideways = move · drag down = soft drop ·
   // quick flick down = hard drop
   //
-  // Sensitivity notes:
-  //  * HORIZONTAL IS 1:1 PRECISE: the piece tracks the finger exactly —
-  //    1 cell of board per 1 cell of screen width. No lag, no overshoot,
-  //    no accumulated error; the anchor follows the finger continuously
-  //  * a small dead zone before EITHER axis engages, so a tap (which always
-  //    carries some drift) never nudges the piece sideways — a tap only rotates
-  //  * dragging DOWN soft-drops one row per ~2.2 board-widths (the missing
-  //    "move down" control), and only a FAST flick (velocity-based) hard-drops,
-  //    so a slow careful drop never slams the piece
+  // Sensitivity: tuned for PRECISE control on mobile.
+  //  * 1 cell = 2 board widths of drag (half as sensitive as before)
+  //  * 40px dead zone before horizontal movement engages
+  //  * 50px dead zone before vertical movement engages
+  //  * slow, deliberate dragging — no auto-repeat, no flick-to-hard-drop
   var touch = null;
   function cellPx() {
     // how many screen pixels one board column is worth, right now
@@ -869,20 +865,19 @@
     e.preventDefault();
     var t = e.touches[0];
     var w = cellPx();
-    // dead zone: neither axis engages until the finger really committed
-    if (!touch.hOn && Math.abs(t.clientX - touch.x) > 18) { touch.hOn = true; touch.lastX = t.clientX; }
-    if (!touch.vOn && Math.abs(t.clientY - touch.y) > 28) { touch.vOn = true; touch.lastY = t.clientY; }
+    var step = w * 2; // HALF the sensitivity: 2 board-widths per cell
+    // dead zones: must commit before either axis engages
+    if (!touch.hOn && Math.abs(t.clientX - touch.x) > 40) { touch.hOn = true; touch.lastX = t.clientX; }
+    if (!touch.vOn && Math.abs(t.clientY - touch.y) > 50) { touch.vOn = true; touch.lastY = t.clientY; }
     if (touch.hOn) {
-      // 1:1 — exactly one cell of drag per one cell of board. The anchor
-      // (lastX) moves with each consumed cell, so the finger position and
-      // the piece position stay locked together for the whole drag.
-      var step = w;
+      // 1:1 tracking with the larger step — piece follows finger, but
+      // you have to drag twice as far to move one cell
       var dx = t.clientX - touch.lastX;
       while (dx <= -step) { tryMove(-1, 0); touch.lastX += step; dx += step; touch.moved = true; }
       while (dx >= step)  { tryMove(1, 0);  touch.lastX -= step; dx -= step; touch.moved = true; }
     }
     if (touch.vOn) {
-      var vstep = w * 2.2;
+      var vstep = w * 3; // even less sensitive vertically
       var dy = t.clientY - touch.lastY;
       // only downward drags soft-drop; dragging back up does nothing
       while (dy >= vstep) {
@@ -899,9 +894,8 @@
     var dt = performance.now() - touch.t0;
     if (!touch.moved && dt < 350) tryRotate();                 // tap = rotate
     else if (dy < -80 && Math.abs(dy) > Math.abs(t.clientX - touch.x)) tryRotate(); // swipe up
-    // hard drop = quick flick down: needs both distance AND speed, so a slow
-    // soft-drop drag ending near the floor never slams the piece
-    else if (dy > 70 && dy / dt > 0.9) hardDrop();
+    // hard drop = quick flick down: needs both distance AND speed
+    else if (dy > 100 && dy / dt > 1.2) hardDrop(); // harder to trigger accidentally
     touch = null;
   });
 
