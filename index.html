@@ -3,96 +3,87 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>NEON TETRIS 3D</title>
+<title>stacko! — a cozy block game</title>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@600;800;900&family=Rajdhani:wght@500;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;700;800&family=Caveat:wght@600;700&display=swap" rel="stylesheet">
 <style>
   * { margin: 0; padding: 0; box-sizing: border-box; }
-  html, body { width: 100%; height: 100%; overflow: hidden; background: #070313; }
-  body { font-family: 'Rajdhani', 'Segoe UI', sans-serif; color: #d8ecff; user-select: none; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: #171009; }
+  body { font-family: 'Baloo 2', 'Segoe UI', sans-serif; color: #f3e9d7; user-select: none; }
   #game { position: fixed; inset: 0; }
   canvas { display: block; }
-  /* CRT scanlines + vignette: two STATIC gradients, no animation — ~zero GPU cost */
-  #crt {
+  /* soft warm vignette — one static gradient, no animation, ~zero GPU cost */
+  #vignette {
     position: fixed; inset: 0; z-index: 6; pointer-events: none;
-    background:
-      repeating-linear-gradient(0deg, rgba(0,0,0,.15) 0 1px, transparent 1px 3px),
-      radial-gradient(ellipse at center, transparent 55%, rgba(3,0,12,.5) 100%);
+    background: radial-gradient(ellipse at center, transparent 58%, rgba(10,6,3,.45) 100%);
   }
 
-  .hud { position: fixed; z-index: 10; text-shadow: 0 0 8px rgba(0,229,255,.6); }
+  .hud { position: fixed; z-index: 10; }
   #panel {
     top: 24px; left: 24px;
-    background: linear-gradient(160deg, rgba(22,10,52,.88), rgba(6,4,24,.9));
-    border: 1px solid rgba(0,240,255,.30);
-    box-shadow: 0 0 18px rgba(0,240,255,.10), inset 0 0 26px rgba(0,240,255,.05);
-    clip-path: polygon(0 0, calc(100% - 14px) 0, 100% 14px, 100% 100%, 14px 100%, 0 calc(100% - 14px));
+    background: #241811;
+    border: 2px solid #f3e9d7;
+    border-radius: 18px;
+    box-shadow: 5px 5px 0 rgba(0,0,0,.45);
     padding: 14px 20px; min-width: 175px;
+    transform: rotate(-1deg);
   }
-  #panel .label { font-family: 'Orbitron', monospace; font-size: 10px; font-weight: 600; letter-spacing: 4px; color: #ff5fd0; text-shadow: 0 0 8px rgba(255,43,214,.55); margin-top: 12px; }
+  #panel .label { font-size: 11px; font-weight: 700; letter-spacing: 2px; text-transform: uppercase; color: #ff9d4d; margin-top: 12px; }
   #panel .label:first-child { margin-top: 0; }
-  #panel .value { font-family: 'Orbitron', monospace; font-size: 24px; font-weight: 800; color: #eafcff; text-shadow: 0 0 10px rgba(0,240,255,.8), 0 0 28px rgba(0,240,255,.35); }
+  #panel .value { font-size: 26px; font-weight: 800; color: #fdf6e9; line-height: 1.15; }
 
   #nextbox {
     top: 24px; right: 24px;
-    background: linear-gradient(200deg, rgba(22,10,52,.88), rgba(6,4,24,.9));
-    border: 1px solid rgba(0,240,255,.30);
-    box-shadow: 0 0 18px rgba(0,240,255,.10), inset 0 0 26px rgba(0,240,255,.05);
-    clip-path: polygon(14px 0, 100% 0, 100% calc(100% - 14px), calc(100% - 14px) 100%, 0 100%, 0 14px);
+    background: #241811;
+    border: 2px solid #f3e9d7;
+    border-radius: 18px;
+    box-shadow: 5px 5px 0 rgba(0,0,0,.45);
     padding: 12px 14px 14px; text-align: center;
+    transform: rotate(1deg);
   }
-  #nextbox .label { font-family: 'Orbitron', monospace; font-size: 10px; font-weight: 600; letter-spacing: 4px; color: #ff5fd0; text-shadow: 0 0 8px rgba(255,43,214,.55); margin-bottom: 6px; }
+  #nextbox .label { font-size: 11px; font-weight: 700; letter-spacing: 2px; text-transform: uppercase; color: #ff9d4d; margin-bottom: 6px; }
 
   #keys {
-    bottom: 14px; left: 50%; transform: translateX(-50%);
-    font-size: 12px; font-weight: 600; letter-spacing: 1px; color: #7286b4; white-space: nowrap;
-    background: rgba(8,5,28,.82); border: 1px solid rgba(0,240,255,.18);
-    border-radius: 4px; padding: 8px 18px;
+    bottom: 14px; left: 50%; transform: translateX(-50%) rotate(-.5deg);
+    font-size: 13px; font-weight: 600; letter-spacing: .5px; color: #cbb99d; white-space: nowrap;
+    background: #241811; border: 2px solid #f3e9d7;
+    border-radius: 999px; padding: 8px 18px;
+    box-shadow: 4px 4px 0 rgba(0,0,0,.45);
   }
   #keys b {
-    font-family: 'Orbitron', monospace; font-size: 10px; font-weight: 600; color: #7ff7ff;
-    background: rgba(0,240,255,.08); border: 1px solid rgba(0,240,255,.35); border-radius: 3px;
-    padding: 2px 8px; margin-right: 5px;
-    text-shadow: 0 0 8px rgba(0,240,255,.6);
+    font-size: 11px; font-weight: 800; color: #241811;
+    background: #f3e9d7; border-radius: 999px;
+    padding: 2px 9px; margin-right: 5px;
   }
 
   #overlay {
     position: fixed; inset: 0; z-index: 20;
     display: flex; flex-direction: column; align-items: center; justify-content: center;
-    background:
-      radial-gradient(ellipse at center, rgba(20,4,42,.30), rgba(3,1,10,.90)),
-      linear-gradient(0deg, rgba(255,43,214,.07), transparent 45%);
+    background: radial-gradient(ellipse at center, rgba(23,16,9,.35), rgba(12,8,4,.92));
     text-align: center;
   }
   #overlay.hidden { display: none; }
   #overlay h1 {
-    font-family: 'Orbitron', 'Courier New', monospace;
-    font-size: 54px; font-weight: 900; letter-spacing: 12px; margin-bottom: 14px;
-    background: linear-gradient(180deg, #aef9ff 0%, #00e5ff 45%, #ff2bd6 100%);
-    -webkit-background-clip: text; background-clip: text; color: transparent;
-    filter: drop-shadow(0 0 14px rgba(0,229,255,.55)) drop-shadow(0 0 42px rgba(255,43,214,.30));
-    animation: neonflicker 5s linear infinite;
+    font-size: 66px; font-weight: 800; letter-spacing: 0; margin-bottom: 2px;
+    color: #fdf6e9;
+    text-shadow: 4px 4px 0 rgba(0,0,0,.45);
+    transform: rotate(-1.5deg);
   }
-  /* occasional fluorescent-tube flicker — one opacity animation, GPU-cheap */
-  @keyframes neonflicker {
-    0%, 91%, 96%, 100% { opacity: 1; }
-    92%, 95% { opacity: .5; }
-    94% { opacity: .85; }
-  }
-  #overlay h2 { font-family: 'Orbitron', monospace; font-size: 13px; font-weight: 600; letter-spacing: 7px; color: #ff5fd0; text-shadow: 0 0 10px rgba(255,43,214,.6); margin-bottom: 30px; }
-  #overlay .big { font-family: 'Orbitron', monospace; font-size: 24px; font-weight: 800; color: #ffe600; letter-spacing: 3px; margin: 10px 0 26px; text-shadow: 0 0 14px rgba(255,230,0,.5); }
-  #overlay .hint { font-family: 'Orbitron', monospace; font-size: 14px; font-weight: 600; letter-spacing: 4px; color: #aef9ff; text-shadow: 0 0 12px rgba(0,240,255,.6); animation: pulse 1.2s ease-in-out infinite; }
-  #overlay .controls { margin-top: 32px; font-size: 12px; font-weight: 600; line-height: 2.2; color: #7286b4; letter-spacing: 1px; }
+  #overlay h1 em { font-style: normal; color: #ff9d4d; }
+  #overlay h2 { font-family: 'Caveat', cursive; font-size: 30px; font-weight: 600; color: #ff9d4d; margin-bottom: 30px; transform: rotate(-1deg); }
+  #overlay .big { font-size: 28px; font-weight: 800; color: #ffd166; margin: 10px 0 26px; }
+  #overlay .hint { font-size: 15px; font-weight: 700; letter-spacing: 2px; text-transform: uppercase; color: #fdf6e9; animation: pulse 1.2s ease-in-out infinite; }
+  #overlay .controls { margin-top: 30px; font-size: 13px; font-weight: 600; line-height: 2.3; color: #cbb99d; }
   #overlay .controls b {
-    font-family: 'Orbitron', monospace; font-size: 10px; font-weight: 600; color: #7ff7ff;
-    background: rgba(0,240,255,.07); border: 1px solid rgba(0,240,255,.3); border-radius: 3px; padding: 1px 7px;
+    font-size: 11px; font-weight: 800; color: #241811;
+    background: #f3e9d7; border-radius: 999px; padding: 2px 10px;
   }
   @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: .35; } }
 </style>
 </head>
 <body>
 <div id="game"></div>
-<div id="crt"></div>
+<div id="vignette"></div>
 
 <div class="hud" id="panel">
   <div class="label">SCORE</div><div class="value" id="score">0</div>
@@ -110,8 +101,8 @@
 </div>
 
 <div id="overlay">
-  <h1>NEON TETRIS</h1>
-  <h2>NEON GRID PROTOCOL // 2088</h2>
+  <h1>stacko<em>!</em></h1>
+  <h2>a cozy little block game</h2>
   <div class="hint">PRESS ENTER TO PLAY</div>
   <div class="controls">
     <b>&larr; &rarr;</b> move &nbsp;&middot;&nbsp; <b>&uarr;</b> rotate &nbsp;&middot;&nbsp; <b>&darr;</b> soft drop<br>
@@ -132,7 +123,7 @@
 (function () {
   // ---------------- game constants ----------------
   var COLS = 10, ROWS = 20;
-  var COLORS = [0x00e5ff, 0x3d7bff, 0xff9f1c, 0xffe600, 0x2eff8f, 0xc77dff, 0xff4d6d, 0xffffff];
+  var COLORS = [0xff9d4d, 0x7fb3ff, 0xff6b6b, 0xffd166, 0x66d3a8, 0xc39bf5, 0xff8fb1, 0xfdf6e9];
   var WHITE = 7;
   var SHAPES = {
     I: { size: 4, cells: [[0,1],[1,1],[2,1],[3,1]], color: 0 },
@@ -154,7 +145,7 @@
 
   // ---------------- three.js: main scene ----------------
   var scene = new THREE.Scene();
-  scene.background = new THREE.Color(0x070313);
+  scene.background = new THREE.Color(0x171009);
 
   var camera = new THREE.PerspectiveCamera(45, innerWidth / innerHeight, 0.1, 200);
   // Dead-center, level camera: NO side offset, NO sway — the board is seen
@@ -164,7 +155,7 @@
   var camBase = new THREE.Vector3(0, 10.2, 26);
   camera.position.copy(camBase);
   camera.lookAt(0, 9.0, 0); // aim slightly low: leaves room at the bottom for the keys hint bar
-  scene.fog = new THREE.Fog(0x070313, 30, 60); // distant things fade into the dark: depth cue
+  scene.fog = new THREE.Fog(0x171009, 30, 60); // distant things fade into the dark: depth cue
 
   var pixelBase = Math.min(devicePixelRatio, 2);
   // MSAA is only worth its cost at normal pixel density; on 2x (retina) screens
@@ -179,7 +170,7 @@
   var dir = new THREE.DirectionalLight(0xffffff, 0.75);
   dir.position.set(6, 14, 10);
   scene.add(dir);
-  var dir2 = new THREE.DirectionalLight(0x88aaff, 0.25);
+  var dir2 = new THREE.DirectionalLight(0xffd9b0, 0.25);
   dir2.position.set(-8, 4, 6);
   scene.add(dir2);
 
@@ -189,7 +180,7 @@
   // back panel
   var back = new THREE.Mesh(
     new THREE.PlaneGeometry(COLS, ROWS),
-    new THREE.MeshLambertMaterial({ color: 0x0e0a26 })
+    new THREE.MeshLambertMaterial({ color: 0x241811 })
   );
   back.position.set(0, ROWS / 2, -0.62);
   staticG.add(back);
@@ -201,7 +192,7 @@
     for (var y = 0; y <= ROWS; y++) pts.push(-COLS / 2, y, 0, COLS / 2, y, 0);
     var g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
-    var lines = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: 0x34307c, transparent: true, opacity: 0.5 }));
+    var lines = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: 0x4d3a28, transparent: true, opacity: 0.5 }));
     lines.position.z = -0.6;
     staticG.add(lines);
   })();
@@ -210,7 +201,7 @@
   // this is what gives the straight-on view its sense of 3D depth
   var floor = new THREE.Mesh(
     new THREE.BoxGeometry(COLS + 2.4, 1, 6),
-    new THREE.MeshLambertMaterial({ color: 0x150f33 })
+    new THREE.MeshLambertMaterial({ color: 0x2e2015 })
   );
   // top at y=0 (flush with cube bottoms); front face kept just behind the
   // cubes' front faces (z=0.45 vs 0.47) so it never occludes the bottom row
@@ -225,13 +216,13 @@
     for (var z = 0.4; z >= -5.5; z -= 0.8) pts.push(-hw, 0.012, z, hw, 0.012, z);
     var g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
-    staticG.add(new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: 0x3c2f86, transparent: true, opacity: 0.45 })));
+    staticG.add(new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: 0x5a4530, transparent: true, opacity: 0.45 })));
   })();
 
-  // neon strip along the floor's front edge (sits below y=0, never covers cubes)
+  // warm strip along the floor's front edge (sits below y=0, never covers cubes)
   var strip = new THREE.Mesh(
     new THREE.BoxGeometry(COLS + 2.4, 0.07, 0.07),
-    new THREE.MeshLambertMaterial({ color: 0x00e5ff, emissive: 0x00e5ff, emissiveIntensity: 1.25 })
+    new THREE.MeshLambertMaterial({ color: 0xff9d4d, emissive: 0xff7a1a, emissiveIntensity: 1.1 })
   );
   strip.position.set(0, -0.06, 0.47);
   staticG.add(strip);
@@ -239,7 +230,7 @@
   [-1, 1].forEach(function (s) {
     var wall = new THREE.Mesh(
       new THREE.BoxGeometry(0.7, ROWS + 1.4, 6),
-      new THREE.MeshLambertMaterial({ color: 0x5a2fa8, transparent: true, opacity: 0.20 })
+      new THREE.MeshLambertMaterial({ color: 0x9c7a55, transparent: true, opacity: 0.14 })
     );
     wall.position.set(s * (COLS / 2 + 0.36), ROWS / 2 + 0.2, -2.55);
     staticG.add(wall);
@@ -248,7 +239,7 @@
     [4, 10, 16].forEach(function (wy) { wpts.push(s * 5.0, wy, 0.4, s * 5.0, wy, -5.5); });
     var wg = new THREE.BufferGeometry();
     wg.setAttribute('position', new THREE.Float32BufferAttribute(wpts, 3));
-    staticG.add(new THREE.LineSegments(wg, new THREE.LineBasicMaterial({ color: 0xff2bd6, transparent: true, opacity: 0.30 })));
+    staticG.add(new THREE.LineSegments(wg, new THREE.LineBasicMaterial({ color: 0xff9d4d, transparent: true, opacity: 0.20 })));
   });
 
   // slow-drifting dust far behind the board: adds life and depth (1 draw call)
@@ -262,42 +253,11 @@
     var g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     var p = new THREE.Points(g, new THREE.PointsMaterial({
-      color: 0x9a7bff, size: 0.1, transparent: true, opacity: 0.65,
+      color: 0xd9c9a8, size: 0.1, transparent: true, opacity: 0.5,
       blending: THREE.AdditiveBlending, depthWrite: false
     }));
     scene.add(p);
     return p;
-  })();
-
-  // neon frame tracing the playfield border — the signature "Tron" outline
-  (function () {
-    var hx = COLS / 2 + 0.02, z = -0.2, top = ROWS + 0.15, pts = [];
-    pts.push(-hx, 0, z, -hx, top, z);
-    pts.push(hx, 0, z, hx, top, z);
-    pts.push(-hx, top, z, hx, top, z);
-    var g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
-    staticG.add(new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: 0x00f0ff, transparent: true, opacity: 0.85 })));
-  })();
-
-  // distant "city glow" horizon: ONE static 8x256 gradient texture, ONE draw
-  // call, fog disabled so it stays visible behind the corridor
-  (function () {
-    var cv = document.createElement('canvas');
-    cv.width = 8; cv.height = 256;
-    var cx = cv.getContext('2d');
-    var grad = cx.createLinearGradient(0, 0, 0, 256);
-    grad.addColorStop(0.00, 'rgba(7,3,19,0)');
-    grad.addColorStop(0.55, 'rgba(88,20,160,0.10)');
-    grad.addColorStop(0.80, 'rgba(255,43,214,0.17)');
-    grad.addColorStop(1.00, 'rgba(0,240,255,0.10)');
-    cx.fillStyle = grad; cx.fillRect(0, 0, 8, 256);
-    var glow = new THREE.Mesh(
-      new THREE.PlaneGeometry(140, 70),
-      new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(cv), transparent: true, depthWrite: false, fog: false })
-    );
-    glow.position.set(0, 8, -34);
-    staticG.add(glow);
   })();
 
   // dynamic layer (board cells + active piece + ghost)
@@ -320,7 +280,7 @@
     }
     return matCache[key];
   }
-  var edgeMat = new THREE.LineBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.45 });
+  var edgeMat = new THREE.LineBasicMaterial({ color: 0x140d06, transparent: true, opacity: 0.5 });
 
   // --- Instanced rendering -------------------------------------------------
   // Previously every cube was its own Mesh + LineSegments (~400 draw calls
@@ -349,7 +309,7 @@
 
   var solidInst = makeInstanced(new THREE.MeshLambertMaterial({}));
   var ghostInst = makeInstanced(new THREE.MeshLambertMaterial({
-    transparent: true, opacity: 0.18, emissive: 0x334466, emissiveIntensity: 0.1, depthWrite: false
+    transparent: true, opacity: 0.18, emissive: 0x55483a, emissiveIntensity: 0.1, depthWrite: false
   }));
 
   // all cube outlines live in ONE geometry, refilled every frame
