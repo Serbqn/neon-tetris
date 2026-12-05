@@ -186,6 +186,12 @@
   var state = 'start'; // start | playing | paused | over
   var clearing = null; // { rows:[], t:0 }
   var gravityT = 0;
+  // A grounded piece used to wait up to a WHOLE gravity tick (up to 800ms)
+  // for the next stepDown() to lock it — that dead gap read as "the game
+  // froze, the piece is stuck and not falling". Now it locks after a short,
+  // predictable delay; successful moves/rotations reset it (capped, so the
+  // piece can't be stalled forever by sliding side to side).
+  var LOCK_DELAY_MS = 300, lockT = 0, lockResets = 0;
 
   // ---------------- three.js: main scene ----------------
   var scene = new THREE.Scene();
@@ -598,6 +604,7 @@
     cur = { t: t, rot: 0, px: 3, py: 0 };
     cur.cells = cellsOf(cur);
     gravityT = 0; // new piece starts fresh — no leftover soft-drop time
+    lockT = 0; lockResets = 0; // fresh lock-delay budget for the new piece
     nextType = takeFromQueue();
     renderNext(nextType);
     if (collides(cur.cells, cur.px, cur.py)) gameOver();
@@ -607,6 +614,7 @@
     if (!cur) return false; // cur is null while the line-clear animation runs
     if (collides(cur.cells, cur.px + dx, cur.py + dy)) return false;
     cur.px += dx; cur.py += dy;
+    if (lockResets < 12) { lockT = 0; lockResets++; }
     return true;
   }
 
@@ -622,6 +630,7 @@
         cur.rot = (cur.rot + 1) % 4;
         cur.px += kicks[i];
         cur.cells = rotated;
+        if (lockResets < 12) { lockT = 0; lockResets++; }
         sfx(320, 0.05, 'square', 0.03);
         return true;
       }
@@ -842,39 +851,62 @@
   // tap = rotate · drag sideways = move · drag down = soft drop ·
   // quick flick down = hard drop
   //
-  // Sensitivity: tuned for PRECISE control on mobile.
-  //  * 1 cell = 2 board widths of drag (half as sensitive as before)
-  //  * 40px dead zone before horizontal movement engages
-  //  * 50px dead zone before vertical movement engages
-  //  * slow, deliberate dragging — no auto-repeat, no flick-to-hard-drop
+  // Why the old version felt "frozen / no response at all":
+  //  * it tracked e.touches[0], which is NOT necessarily the finger that
+  //    started the drag — a second finger or a palm grazing the screen made
+  //    the game follow the wrong touch, and lifting it silently killed the
+  //    drag (no response until the next touch started)
+  //  * no touchcancel handling: when the browser took a gesture over, the
+  //    stale drag state stayed and swallowed later input
+  //  * when a piece locked and a new one spawned under the resting finger,
+  //    the old anchor stayed at the wall — the next drag yanked the new
+  //    piece across the board in a burst ("sticks to the wall instantly")
+  // Now: the drag is tracked BY IDENTIFIER, cancelled touches clean up, and
+  // the anchor re-centres whenever the active piece changes.
+  // Sensitivity: 2 board-widths of drag per cell, 40px/50px dead zones.
   var touch = null;
   function cellPx() {
     // how many screen pixels one board column is worth, right now
     var halfW = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * camera.aspect * camBase.z;
     return innerWidth / (2 * halfW);
   }
+  function findTracked(list) {
+    if (!touch) return null;
+    for (var i = 0; i < list.length; i++) if (list[i].identifier === touch.id) return list[i];
+    return null;
+  }
   addEventListener('touchstart', function (e) {
     if (state === 'start' || state === 'over') { startGame(); return; }
-    if (state !== 'playing') return;
-    var t = e.touches[0];
-    touch = { x: t.clientX, y: t.clientY, lastX: t.clientX, lastY: t.clientY,
-              moved: false, hOn: false, vOn: false, t0: performance.now() };
+    if (state !== 'playing' || touch) return; // one drag at a time: extra fingers ignored
+    var t = e.changedTouches[0];
+    touch = { id: t.identifier, x: t.clientX, y: t.clientY, lastX: t.clientX, lastY: t.clientY,
+              moved: false, hOn: false, vOn: false, t0: performance.now(), piece: cur };
   }, { passive: true });
   addEventListener('touchmove', function (e) {
     if (!touch || state !== 'playing') return;
     e.preventDefault();
-    var t = e.touches[0];
+    var t = findTracked(e.changedTouches);
+    if (!t) return; // some OTHER finger moved — keep ignoring it
     var w = cellPx();
     var step = w * 2; // HALF the sensitivity: 2 board-widths per cell
+    // the active piece changed (locked & respawned under the finger):
+    // re-centre the anchor so the new piece never jumps
+    if (touch.piece !== cur) {
+      touch.piece = cur;
+      touch.x = t.clientX; touch.y = t.clientY;
+      touch.lastX = t.clientX; touch.lastY = t.clientY;
+      touch.hOn = false; touch.vOn = false;
+    }
     // dead zones: must commit before either axis engages
-    if (!touch.hOn && Math.abs(t.clientX - touch.x) > 40) { touch.hOn = true; touch.lastX = t.clientX; }
-    if (!touch.vOn && Math.abs(t.clientY - touch.y) > 50) { touch.vOn = true; touch.lastY = t.clientY; }
+    if (!touch.hOn && Math.abs(t.clientX - touch.x) > 40) { touch.hOn = true; touch.lastX = t.clientX; touch.moved = true; }
+    if (!touch.vOn && Math.abs(t.clientY - touch.y) > 50) { touch.vOn = true; touch.lastY = t.clientY; touch.moved = true; }
     if (touch.hOn) {
-      // 1:1 tracking with the larger step — piece follows finger, but
-      // you have to drag twice as far to move one cell
+      // piece follows the finger; the anchor moves with each consumed cell,
+      // so it stays locked to the finger for the whole drag (and presses
+      // against walls instead of banking up a burst for later)
       var dx = t.clientX - touch.lastX;
-      while (dx <= -step) { tryMove(-1, 0); touch.lastX += step; dx += step; touch.moved = true; }
-      while (dx >= step)  { tryMove(1, 0);  touch.lastX -= step; dx -= step; touch.moved = true; }
+      while (dx <= -step) { tryMove(-1, 0); touch.lastX += step; dx += step; }
+      while (dx >= step)  { tryMove(1, 0);  touch.lastX -= step; dx -= step; }
     }
     if (touch.vOn) {
       var vstep = w * 3; // even less sensitive vertically
@@ -882,22 +914,27 @@
       // only downward drags soft-drop; dragging back up does nothing
       while (dy >= vstep) {
         if (tryMove(0, 1)) { score += 1; updateHud(); }
-        touch.lastY += vstep; dy -= vstep; touch.moved = true;
+        touch.lastY += vstep; dy -= vstep;
       }
       if (dy < -vstep) touch.lastY = t.clientY; // re-anchor on upward pull
     }
   }, { passive: false });
-  addEventListener('touchend', function (e) {
+  function finishTouch(e, cancelled) {
     if (!touch) return;
-    var t = e.changedTouches[0];
-    var dy = t.clientY - touch.y;
-    var dt = performance.now() - touch.t0;
-    if (!touch.moved && dt < 350) tryRotate();                 // tap = rotate
-    else if (dy < -80 && Math.abs(dy) > Math.abs(t.clientX - touch.x)) tryRotate(); // swipe up
-    // hard drop = quick flick down: needs both distance AND speed
-    else if (dy > 100 && dy / dt > 1.2) hardDrop(); // harder to trigger accidentally
+    var t = findTracked(e.changedTouches);
+    if (!t) return; // not our finger
+    if (!cancelled) {
+      var dy = t.clientY - touch.y;
+      var dt = performance.now() - touch.t0;
+      if (!touch.moved && dt < 350) tryRotate();                 // tap = rotate
+      else if (dy < -80 && Math.abs(dy) > Math.abs(t.clientX - touch.x)) tryRotate(); // swipe up
+      // hard drop = quick flick down: needs both distance AND speed
+      else if (dy > 100 && dy / dt > 1.2) hardDrop();
+    }
     touch = null;
-  });
+  }
+  addEventListener('touchend', function (e) { finishTouch(e, false); });
+  addEventListener('touchcancel', function (e) { finishTouch(e, true); }); // browser took over: clean up, fire nothing
 
   // ---------------- main loop ----------------
   var lastT = performance.now();
@@ -910,17 +947,16 @@
 
     // adaptive resolution: if the average frame takes >20ms the GPU is
     // behind, so render at a lower internal resolution (down to 50%).
-    // One-way: once lowered it stays lowered, for a stable framerate.
+    // STRICTLY one-way: setPixelRatio reallocates the whole GL buffer, which
+    // hitches on marginal phones. The old code raised the resolution again
+    // when frames got fast — on slow devices that oscillated (drop → faster →
+    // raise → slower → drop...) and re-hitched every ~1s, reading as "the game
+    // freezes for a moment". Once lowered, it stays lowered.
     fpsAcc += dt; fpsN++;
     if (fpsN >= 45) { // react every ~0.75s instead of waiting ~1.5-3s
       var avgMs = fpsAcc / fpsN;
       if (avgMs > 20 && resScale > 0.5) {
         resScale = Math.max(0.5, resScale - 0.25);
-        renderer.setPixelRatio(pixelBase * resScale);
-      } else if (avgMs < 12 && resScale < 1) {
-        // headroom is back: step up again (the 20ms/12ms gap = hysteresis,
-        // so quality can't oscillate up and down)
-        resScale = Math.min(1, resScale + 0.25);
         renderer.setPixelRatio(pixelBase * resScale);
       }
       fpsAcc = 0; fpsN = 0;
@@ -935,13 +971,21 @@
         clearing.t += dt;
         if (clearing.t > CLEAR_MS) finishClear();
       } else if (cur) {
-        gravityT += dt;
-        var interval = gravityInterval();
-        while (gravityT > interval) {
-          gravityT -= interval;
-          var piece = cur;
-          stepDown();
-          if (cur !== piece || clearing) break; // piece locked or rows clearing: don't step the new piece
+        if (collides(cur.cells, cur.px, cur.py + 1)) {
+          // GROUNDED: lock after a short predictable delay instead of waiting
+          // for the next gravity tick (the old behaviour looked like a freeze)
+          lockT += dt;
+          if (lockT >= LOCK_DELAY_MS) lock();
+        } else {
+          lockT = 0;
+          gravityT += dt;
+          var interval = gravityInterval();
+          while (gravityT > interval) {
+            gravityT -= interval;
+            var piece = cur;
+            stepDown();
+            if (cur !== piece || clearing) break; // piece locked or rows clearing: don't step the new piece
+          }
         }
       }
     }
