@@ -8,37 +8,36 @@
 <link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;700;800&family=Caveat:wght@600;700&display=swap" rel="stylesheet">
 <style>
   * { margin: 0; padding: 0; box-sizing: border-box; }
-  html, body { width: 100%; height: 100%; overflow: hidden; background: #8ecdf7; touch-action: none; }
-  body { font-family: 'Baloo 2', 'Segoe UI', sans-serif; color: #2b3a55; user-select: none; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: #0e1330; touch-action: none; }
+  body { font-family: 'Baloo 2', 'Segoe UI', sans-serif; color: #e8ecff; user-select: none; }
   #game { position: fixed; inset: 0; }
   canvas { display: block; }
-  /* soft bright vignette — sunny daylight feel, one static gradient */
+  /* soft dark vignette — night-desk feel, one static gradient */
   #vignette {
     position: fixed; inset: 0; z-index: 6; pointer-events: none;
-    background: radial-gradient(ellipse at center, transparent 62%, rgba(30,70,130,.18) 100%);
+    background: radial-gradient(ellipse at center, transparent 58%, rgba(2,4,14,.55) 100%);
   }
 
   .hud { position: fixed; z-index: 10; }
   #panel {
     top: 24px; left: 24px;
-    background: #ffffff;
-    border: 3px solid #2b3a55;
+    background: #1a2142;
+    border: 3px solid #46507a;
     border-radius: 18px;
-    box-shadow: 5px 5px 0 rgba(43,58,85,.22);
+    box-shadow: 5px 5px 0 rgba(0,0,0,.45);
     padding: 14px 20px; min-width: 175px;
     transform: rotate(-1deg);
   }
   #panel .label { font-size: 11px; font-weight: 700; letter-spacing: 2px; text-transform: uppercase; color: #ff8c2e; margin-top: 12px; }
   #panel .label:first-child { margin-top: 0; }
-  #panel .value { font-size: 26px; font-weight: 800; color: #2b3a55; line-height: 1.15; }
+  #panel .value { font-size: 26px; font-weight: 800; color: #ffffff; line-height: 1.15; }
 
   #nextbox {
     top: 24px; right: 24px;
-    /* soft sky tint: yellow blocks don't drown in pure white */
-    background: linear-gradient(160deg, #f4fbff 0%, #d3ecfc 100%);
-    border: 3px solid #2b3a55;
+    background: linear-gradient(160deg, #232b52 0%, #151b38 100%);
+    border: 3px solid #46507a;
     border-radius: 18px;
-    box-shadow: 5px 5px 0 rgba(43,58,85,.22);
+    box-shadow: 5px 5px 0 rgba(0,0,0,.45);
     padding: 12px 14px 14px; text-align: center;
     transform: rotate(1deg);
   }
@@ -46,21 +45,21 @@
 
   #keys {
     bottom: 14px; left: 50%; transform: translateX(-50%) rotate(-.5deg);
-    font-size: 13px; font-weight: 600; letter-spacing: .5px; color: #2b3a55; white-space: nowrap;
-    background: #ffffff; border: 3px solid #2b3a55;
+    font-size: 13px; font-weight: 600; letter-spacing: .5px; color: #dfe6ff; white-space: nowrap;
+    background: #1a2142; border: 3px solid #46507a;
     border-radius: 999px; padding: 8px 18px;
-    box-shadow: 4px 4px 0 rgba(43,58,85,.22);
+    box-shadow: 4px 4px 0 rgba(0,0,0,.45);
   }
   #keys b {
-    font-size: 11px; font-weight: 800; color: #ffffff;
-    background: #2b3a55; border-radius: 999px;
+    font-size: 11px; font-weight: 800; color: #0e1330;
+    background: #ffd636; border-radius: 999px;
     padding: 2px 9px; margin-right: 5px;
   }
 
   #overlay {
     position: fixed; inset: 0; z-index: 20;
     display: flex; flex-direction: column; align-items: center; justify-content: center;
-    background: radial-gradient(ellipse at center, rgba(96,160,225,.55), rgba(25,55,105,.9));
+    background: radial-gradient(ellipse at center, rgba(35,60,130,.72), rgba(5,8,22,.96));
     text-align: center;
   }
   #overlay.hidden { display: none; }
@@ -76,13 +75,13 @@
   #overlay .hint { font-size: 15px; font-weight: 700; letter-spacing: 2px; text-transform: uppercase; color: #ffffff; animation: pulse 1.2s ease-in-out infinite; }
   #overlay .controls { margin-top: 30px; font-size: 13px; font-weight: 600; line-height: 2.3; color: #d8ecff; }
   #overlay .controls b {
-    font-size: 11px; font-weight: 800; color: #ffffff;
-    background: #2b3a55; border-radius: 999px; padding: 2px 10px;
+    font-size: 11px; font-weight: 800; color: #0e1330;
+    background: #ffd636; border-radius: 999px; padding: 2px 10px;
   }
   #overlay .touch-hint { display: none; margin-top: 26px; font-size: 13px; font-weight: 600; line-height: 2.3; color: #d8ecff; }
   #overlay .touch-hint b {
-    font-size: 11px; font-weight: 800; color: #ffffff;
-    background: #2b3a55; border-radius: 999px; padding: 2px 10px;
+    font-size: 11px; font-weight: 800; color: #0e1330;
+    background: #ffd636; border-radius: 999px; padding: 2px 10px;
   }
   @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: .35; } }
 
@@ -97,7 +96,7 @@
       gap: 1px 14px;
       padding: 8px 14px 10px; min-width: 0;
       border-radius: 14px;
-      box-shadow: 3px 3px 0 rgba(43,58,85,.22);
+      box-shadow: 3px 3px 0 rgba(0,0,0,.45);
     }
     #panel .label { margin-top: 0; font-size: 9px; letter-spacing: 1.5px; }
     #panel .value { font-size: 18px; }
@@ -105,7 +104,7 @@
       top: 10px; right: 10px;
       padding: 8px 10px 10px;
       border-radius: 14px;
-      box-shadow: 3px 3px 0 rgba(43,58,85,.22);
+      box-shadow: 3px 3px 0 rgba(0,0,0,.45);
     }
     #nextbox .label { font-size: 9px; margin-bottom: 2px; }
     #next { width: 76px; height: 76px; }
@@ -190,7 +189,7 @@
 
   // ---------------- three.js: main scene ----------------
   var scene = new THREE.Scene();
-  scene.background = new THREE.Color(0x8ecdf7); // bright daylight sky
+  scene.background = new THREE.Color(0x0e1330); // dark night sky
 
   var camera = new THREE.PerspectiveCamera(45, innerWidth / innerHeight, 0.1, 200);
   // Dead-center, level camera: NO side offset, NO sway — the board is seen
@@ -200,7 +199,7 @@
   var camBase = new THREE.Vector3(0, 10.2, 26);
   camera.position.copy(camBase);
   camera.lookAt(0, 9.0, 0); // aim slightly low: leaves room at the bottom for the keys hint bar
-  scene.fog = new THREE.Fog(0x8ecdf7, 40, 85); // distance fades into the sky: airy depth cue
+  scene.fog = new THREE.Fog(0x0e1330, 40, 85); // distance fades into the dark: airy depth cue
 
   // MSAA is always on now, so cap the ratio a touch below 2x: the multisampled
   // buffer scales with resolution, and 1.75x + AA looks ~as sharp as 2x no-AA
@@ -224,24 +223,17 @@
   dir2.position.set(-8, 4, 6);
   scene.add(dir2);
 
-  // "world" holds everything that sways with the phone's gyro; the dust and
-  // camera stay put, so the tilt reads as a gentle parallax, not a camera shake
+  // Everything hangs off one static group. The gyro tilt/sway layer was
+  // REMOVED by request: tilting the phone must never move the board.
   var world = new THREE.Group();
   scene.add(world);
-  // pivot sits at the BOARD'S CENTER, not the floor: tilting now rotates the
-  // whole diorama around mid-board, so the sway reads as real motion instead of
-  // being invisible (rotating around the floor origin barely moved anything)
-  var sway = new THREE.Group();
-  sway.position.set(0, ROWS / 2, 0);
-  world.add(sway);
   var staticG = new THREE.Group();
-  staticG.position.y = -ROWS / 2; // compensate: children keep original coords
-  sway.add(staticG);
+  world.add(staticG);
 
   // back panel
   var back = new THREE.Mesh(
     new THREE.PlaneGeometry(COLS, ROWS),
-    new THREE.MeshLambertMaterial({ color: 0xaed8f8 }) // deeper than near-white: yellow/white pieces and the ghost stay readable against it
+    new THREE.MeshLambertMaterial({ color: 0x1b2447 }) // dark navy back panel: candy blocks pop against it
   );
   back.position.set(0, ROWS / 2, -0.9);
   staticG.add(back);
@@ -253,7 +245,7 @@
     for (var y = 0; y <= ROWS; y++) pts.push(-COLS / 2, y, 0, COLS / 2, y, 0);
     var g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
-    var lines = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: 0x8fc4ef, transparent: true, opacity: 0.5 }));
+    var lines = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: 0x4a5a94, transparent: true, opacity: 0.5 }));
     lines.position.z = -0.88;
     staticG.add(lines);
   })();
@@ -262,7 +254,7 @@
   // this is what gives the straight-on view its sense of 3D depth
   var floor = new THREE.Mesh(
     roundedBoxGeo(COLS + 2.4, 1, 6, 0.3, 0.08), // soft rounded edges on the platform too
-    new THREE.MeshLambertMaterial({ color: 0x63b9ff })
+    new THREE.MeshLambertMaterial({ color: 0x2a3a78 })
   );
   // top at y=0 (flush with cube bottoms); front face kept just behind the
   // cubes' front faces (z=0.45 vs 0.47) so it never occludes the bottom row
@@ -277,7 +269,7 @@
     for (var z = 0.4; z >= -5.5; z -= 0.8) pts.push(-hw, 0.012, z, hw, 0.012, z);
     var g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
-    staticG.add(new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.35 })));
+    staticG.add(new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: 0x8fa8ff, transparent: true, opacity: 0.22 })));
   })();
 
   // warm strip along the floor's front edge (sits below y=0, never covers cubes)
@@ -291,7 +283,7 @@
   [-1, 1].forEach(function (s) {
     var wall = new THREE.Mesh(
       new THREE.BoxGeometry(0.7, ROWS + 1.4, 6),
-      new THREE.MeshLambertMaterial({ color: 0xffffff, transparent: true, opacity: 0.16 })
+      new THREE.MeshLambertMaterial({ color: 0x8fa8ff, transparent: true, opacity: 0.10 })
     );
     wall.position.set(s * (COLS / 2 + 0.36), ROWS / 2 + 0.2, -2.55);
     staticG.add(wall);
@@ -300,7 +292,7 @@
     [4, 10, 16].forEach(function (wy) { wpts.push(s * 5.0, wy, 0.4, s * 5.0, wy, -5.5); });
     var wg = new THREE.BufferGeometry();
     wg.setAttribute('position', new THREE.Float32BufferAttribute(wpts, 3));
-    staticG.add(new THREE.LineSegments(wg, new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.3 })));
+    staticG.add(new THREE.LineSegments(wg, new THREE.LineBasicMaterial({ color: 0x8fa8ff, transparent: true, opacity: 0.22 })));
   });
 
   // slow-drifting dust far behind the board: adds life and depth (1 draw call)
@@ -314,7 +306,7 @@
     var g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     var p = new THREE.Points(g, new THREE.PointsMaterial({
-      color: 0xffffff, size: 0.11, transparent: true, opacity: 0.45,
+      color: 0xdfe6ff, size: 0.11, transparent: true, opacity: 0.55,
       blending: THREE.AdditiveBlending, depthWrite: false
     }));
     scene.add(p);
@@ -323,8 +315,7 @@
 
   // dynamic layer (board cells + active piece + ghost)
   var dyn = new THREE.Group();
-  dyn.position.y = -ROWS / 2;
-  sway.add(dyn);
+  world.add(dyn);
 
   // Rounded boxes with a real bevel: crisp corners, clean silhouette.
   function roundedBoxGeo(w, h, d, radius, bevel) {
@@ -552,43 +543,6 @@
       nextGroup.add(m);
     });
   }
-
-  // ---------------- gyro parallax (decorative phone-tilt sway) ----------
-  var gyro = { x: 0, y: 0, tx: 0, ty: 0 };
-  function onGyro(e) {
-    if (e.beta === null && e.gamma === null) return;
-    // clamp to +/-25 degrees, then map to a tiny rotation (~3 degrees max):
-    // a small pretty sway, not an actual control
-    var g = Math.max(-25, Math.min(25, e.gamma || 0)) / 25;
-    var b = Math.max(-25, Math.min(25, (e.beta || 0) - 45)) / 25;
-    // input dead zone: hand jitter (and the little lurch of tapping the
-    // screen) must NOT sway the table — only a deliberate lean does
-    if (Math.abs(g) < 0.14) g = 0;
-    if (Math.abs(b) < 0.14) b = 0;
-    // subtle by request: a pretty ~3 degree sway, not a control
-    gyro.ty = g * 0.055;
-    gyro.tx = b * 0.045;
-  }
-  var gyroAsked = false;
-  function askGyroPermission() {
-    if (gyroAsked) return;
-    gyroAsked = true;
-    try {
-      if (typeof DeviceOrientationEvent !== 'undefined' &&
-          typeof DeviceOrientationEvent.requestPermission === 'function') {
-        // iOS 13+: permission must be requested from a user gesture
-        DeviceOrientationEvent.requestPermission().then(function (res) {
-          if (res === 'granted') addEventListener('deviceorientation', onGyro);
-        }).catch(function () { /* denied — game just stays still */ });
-      } else {
-        addEventListener('deviceorientation', onGyro);
-      }
-    } catch (err) { /* no gyro support */ }
-  }
-  // ask on the first interaction — touch OR mouse (some devices/browsers fire
-  // neither touchstart nor a clean gesture otherwise)
-  addEventListener('touchstart', askGyroPermission, { once: true, passive: true });
-  addEventListener('mousedown', askGyroPermission, { once: true });
 
   // ---------------- sound ----------------
   var audioCtx = null;
@@ -884,11 +838,12 @@
   // tap = rotate · drag sideways = move · drag down = soft drop ·
   // quick flick down = hard drop
   //
-  // Sensitivity notes (from playtesting feedback):
-  //  * a 28px dead zone before EITHER axis engages, so a tap (which always
+  // Sensitivity notes:
+  //  * HORIZONTAL IS 1:1 PRECISE: the piece tracks the finger exactly —
+  //    1 cell of board per 1 cell of screen width. No lag, no overshoot,
+  //    no accumulated error; the anchor follows the finger continuously
+  //  * a small dead zone before EITHER axis engages, so a tap (which always
   //    carries some drift) never nudges the piece sideways — a tap only rotates
-  //  * horizontal movement is 1 cell per 2.2 board-widths of deliberate drag
-  //    (~60px in portrait) — a sloppy tap can never reach this, only a swipe
   //  * dragging DOWN soft-drops one row per ~2.2 board-widths (the missing
   //    "move down" control), and only a FAST flick (velocity-based) hard-drops,
   //    so a slow careful drop never slams the piece
@@ -911,10 +866,13 @@
     var t = e.touches[0];
     var w = cellPx();
     // dead zone: neither axis engages until the finger really committed
-    if (!touch.hOn && Math.abs(t.clientX - touch.x) > 28) { touch.hOn = true; touch.lastX = t.clientX; }
+    if (!touch.hOn && Math.abs(t.clientX - touch.x) > 18) { touch.hOn = true; touch.lastX = t.clientX; }
     if (!touch.vOn && Math.abs(t.clientY - touch.y) > 28) { touch.vOn = true; touch.lastY = t.clientY; }
     if (touch.hOn) {
-      var step = w * 2.2;
+      // 1:1 — exactly one cell of drag per one cell of board. The anchor
+      // (lastX) moves with each consumed cell, so the finger position and
+      // the piece position stay locked together for the whole drag.
+      var step = w;
       var dx = t.clientX - touch.lastX;
       while (dx <= -step) { tryMove(-1, 0); touch.lastX += step; dx += step; touch.moved = true; }
       while (dx >= step)  { tryMove(1, 0);  touch.lastX -= step; dx -= step; touch.moved = true; }
@@ -997,12 +955,6 @@
     camera.position.set(camBase.x, camBase.y, camBase.z);
     camera.lookAt(0, 9.0, 0);
     dust.rotation.y = Math.sin(t * 0.07) * 0.12; // slow drift of the far dust
-
-    // gentle gyro sway of the whole diorama (eased toward the tilt target)
-    gyro.x += (gyro.tx - gyro.x) * 0.06;
-    gyro.y += (gyro.ty - gyro.y) * 0.06;
-    world.rotation.x = gyro.x;
-    world.rotation.y = gyro.y;
 
     // next-piece preview spin
     nextGroup.rotation.y = Math.sin(t * 0.9) * 0.55;
