@@ -8,7 +8,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;700;800&family=Caveat:wght@600;700&display=swap" rel="stylesheet">
 <style>
   * { margin: 0; padding: 0; box-sizing: border-box; }
-  html, body { width: 100%; height: 100%; overflow: hidden; background: #171009; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: #171009; touch-action: none; }
   body { font-family: 'Baloo 2', 'Segoe UI', sans-serif; color: #f3e9d7; user-select: none; }
   #game { position: fixed; inset: 0; }
   canvas { display: block; }
@@ -79,6 +79,37 @@
     background: #f3e9d7; border-radius: 999px; padding: 2px 10px;
   }
   @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: .35; } }
+
+  /* ---------------- phones ----------------
+     Compact HUD so the panels stay out of the board's way: the score card
+     becomes a single slim pill, the next box shrinks, and the keyboard
+     hint bar disappears (it's meaningless without a keyboard). */
+  @media (max-width: 720px) {
+    #panel {
+      top: 10px; left: 10px;
+      display: grid; grid-auto-flow: column; grid-template-rows: auto auto;
+      gap: 1px 14px;
+      padding: 8px 14px 10px; min-width: 0;
+      border-radius: 14px;
+      box-shadow: 3px 3px 0 rgba(0,0,0,.45);
+    }
+    #panel .label { margin-top: 0; font-size: 9px; letter-spacing: 1.5px; }
+    #panel .value { font-size: 18px; }
+    #nextbox {
+      top: 10px; right: 10px;
+      padding: 8px 10px 10px;
+      border-radius: 14px;
+      box-shadow: 3px 3px 0 rgba(0,0,0,.45);
+    }
+    #nextbox .label { font-size: 9px; margin-bottom: 2px; }
+    #next { width: 76px; height: 76px; }
+    #overlay h1 { font-size: 44px; }
+    #overlay h2 { font-size: 22px; margin-bottom: 20px; }
+    #overlay .controls { display: none; }
+  }
+  @media (pointer: coarse) {
+    #keys { display: none; }
+  }
 </style>
 </head>
 <body>
@@ -103,7 +134,7 @@
 <div id="overlay">
   <h1>stacko<em>!</em></h1>
   <h2>a cozy little block game</h2>
-  <div class="hint">PRESS ENTER TO PLAY</div>
+  <div class="hint">PRESS ENTER OR TAP TO PLAY</div>
   <div class="controls">
     <b>&larr; &rarr;</b> move &nbsp;&middot;&nbsp; <b>&uarr;</b> rotate &nbsp;&middot;&nbsp; <b>&darr;</b> soft drop<br>
     <b>SPACE</b> hard drop &nbsp;&middot;&nbsp; <b>P</b> pause &nbsp;&middot;&nbsp; <b>R</b> restart
@@ -166,8 +197,8 @@
   renderer.setSize(innerWidth, innerHeight);
   document.getElementById('game').appendChild(renderer.domElement);
 
-  scene.add(new THREE.AmbientLight(0xffffff, 0.85));
-  var dir = new THREE.DirectionalLight(0xffffff, 0.75);
+  scene.add(new THREE.AmbientLight(0xffffff, 0.95));
+  var dir = new THREE.DirectionalLight(0xffffff, 0.6);
   dir.position.set(6, 14, 10);
   scene.add(dir);
   var dir2 = new THREE.DirectionalLight(0xffd9b0, 0.25);
@@ -182,7 +213,7 @@
     new THREE.PlaneGeometry(COLS, ROWS),
     new THREE.MeshLambertMaterial({ color: 0x241811 })
   );
-  back.position.set(0, ROWS / 2, -0.62);
+  back.position.set(0, ROWS / 2, -0.9); // pushed back: the sticker outlines extend slightly behind the cubes
   staticG.add(back);
 
   // grid lines on the back panel
@@ -192,8 +223,8 @@
     for (var y = 0; y <= ROWS; y++) pts.push(-COLS / 2, y, 0, COLS / 2, y, 0);
     var g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
-    var lines = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: 0x4d3a28, transparent: true, opacity: 0.5 }));
-    lines.position.z = -0.6;
+    var lines = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: 0x5a4530, transparent: true, opacity: 0.32 }));
+    lines.position.z = -0.88;
     staticG.add(lines);
   })();
 
@@ -264,8 +295,28 @@
   var dyn = new THREE.Group();
   scene.add(dyn);
 
-  var boxGeo = new THREE.BoxGeometry(0.94, 0.94, 0.94);
-  var edgeGeo = new THREE.EdgesGeometry(boxGeo);
+  // Rounded, puffy "sticker" cubes: rounded corners + a soft bevel, so every
+  // block reads like a die-cut vinyl sticker instead of a sharp crate.
+  function roundedBoxGeo(size, radius, bevel) {
+    var s = size / 2, r = radius;
+    var shape = new THREE.Shape();
+    shape.moveTo(-s + r, -s);
+    shape.lineTo(s - r, -s);
+    shape.quadraticCurveTo(s, -s, s, -s + r);
+    shape.lineTo(s, s - r);
+    shape.quadraticCurveTo(s, s, s - r, s);
+    shape.lineTo(-s + r, s);
+    shape.quadraticCurveTo(-s, s, -s, s - r);
+    shape.lineTo(-s, -s + r);
+    shape.quadraticCurveTo(-s, -s, -s + r, -s);
+    var geo = new THREE.ExtrudeGeometry(shape, {
+      depth: size - bevel * 2, bevelEnabled: true,
+      bevelThickness: bevel, bevelSize: bevel, bevelSegments: 3, curveSegments: 5
+    });
+    geo.center();
+    return geo;
+  }
+  var boxGeo = roundedBoxGeo(0.94, 0.2, 0.07);
   var matCache = {};
   function cubeMat(colorIdx, ghost) {
     var key = colorIdx + (ghost ? 'g' : '');
@@ -280,7 +331,6 @@
     }
     return matCache[key];
   }
-  var edgeMat = new THREE.LineBasicMaterial({ color: 0x140d06, transparent: true, opacity: 0.5 });
 
   // --- Instanced rendering -------------------------------------------------
   // Previously every cube was its own Mesh + LineSegments (~400 draw calls
@@ -312,16 +362,12 @@
     transparent: true, opacity: 0.18, emissive: 0x55483a, emissiveIntensity: 0.1, depthWrite: false
   }));
 
-  // all cube outlines live in ONE geometry, refilled every frame
-  var edgeBase = edgeGeo.attributes.position.array; // 24 verts (72 floats) per cube
-  var edgeArr = new Float32Array(MAX_INST * 72);
-  var edgeGeoDyn = new THREE.BufferGeometry();
-  var edgeAttr = new THREE.BufferAttribute(edgeArr, 3);
-  edgeAttr.setUsage(THREE.DynamicDrawUsage);
-  edgeGeoDyn.setAttribute('position', edgeAttr);
-  var edgeLines = new THREE.LineSegments(edgeGeoDyn, edgeMat);
-  edgeLines.frustumCulled = false;
-  dyn.add(edgeLines);
+  // Sticker border: one more instanced mesh — cream, backside-only, drawn a
+  // touch bigger than every cube. The classic die-cut sticker outline; no
+  // hard dark lines anywhere, and still just 1 draw call for the whole board.
+  var OUTLINE_SCALE = 1.16;
+  var outlineMat = new THREE.MeshBasicMaterial({ color: 0xfdf6e9, side: THREE.BackSide });
+  var outlineInst = makeInstanced(outlineMat);
 
   function addCube(col, row, colorIdx, ghost) {
     // +0.5: cell centers sit inside grid squares, so the bottom row rests
@@ -343,12 +389,9 @@
       sm[o + 12] = x; sm[o + 13] = y;
       var sc = solidInst.instanceColor.array, s3 = i * 3;
       sc[s3] = rgb[0]; sc[s3 + 1] = rgb[1]; sc[s3 + 2] = rgb[2];
-      var eo = i * 72; // this cube's 12-edge outline
-      for (var k = 0; k < 72; k += 3) {
-        edgeArr[eo + k] = edgeBase[k] + x;
-        edgeArr[eo + k + 1] = edgeBase[k + 1] + y;
-        edgeArr[eo + k + 2] = edgeBase[k + 2];
-      }
+      var om = outlineInst.instanceMatrix.array;
+      om[o] = OUTLINE_SCALE; om[o + 5] = OUTLINE_SCALE; om[o + 10] = OUTLINE_SCALE;
+      om[o + 12] = x; om[o + 13] = y;
     }
   }
 
@@ -380,9 +423,9 @@
       m.position.set(c[0] + ox, -(c[1] + oy), 0);
       m.scale.setScalar(0.92);
       nextGroup.add(m);
-      var e = new THREE.LineSegments(edgeGeo, edgeMat);
+      var e = new THREE.Mesh(boxGeo, outlineMat);
       e.position.copy(m.position);
-      e.scale.copy(m.scale);
+      e.scale.copy(m.scale).multiplyScalar(OUTLINE_SCALE);
       nextGroup.add(e);
     });
   }
@@ -543,7 +586,7 @@
     showOverlay(
       '<h1>GAME OVER</h1>' +
       '<div class="big">SCORE ' + score + '</div>' +
-      '<div class="hint">PRESS ENTER TO PLAY AGAIN</div>'
+      '<div class="hint">PRESS ENTER OR TAP TO PLAY AGAIN</div>'
     );
   }
 
@@ -589,13 +632,13 @@
     }
     // upload the instance data to the GPU (3 draw calls for all cubes)
     solidInst.count = solidN;
+    outlineInst.count = solidN;
     ghostInst.count = ghostN;
     solidInst.instanceMatrix.needsUpdate = true;
     solidInst.instanceColor.needsUpdate = true;
+    outlineInst.instanceMatrix.needsUpdate = true;
     ghostInst.instanceMatrix.needsUpdate = true;
     ghostInst.instanceColor.needsUpdate = true;
-    edgeGeoDyn.setDrawRange(0, solidN * 24);
-    edgeAttr.needsUpdate = true;
   }
 
   // ---------------- HUD / overlays ----------------
@@ -661,6 +704,40 @@
     if (e.code === 'ArrowDown') hold.down = null;
   });
 
+  // ---------------- touch controls ----------------
+  // tap = rotate · drag sideways = move · swipe up = rotate · swipe down = hard drop
+  var touch = null;
+  function cellPx() {
+    // how many screen pixels one board column is worth, right now
+    var halfW = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * camera.aspect * camBase.z;
+    return innerWidth / (2 * halfW);
+  }
+  addEventListener('touchstart', function (e) {
+    if (state === 'start' || state === 'over') { startGame(); return; }
+    if (state !== 'playing') return;
+    var t = e.touches[0];
+    touch = { x: t.clientX, y: t.clientY, lastX: t.clientX, moved: false, t0: performance.now() };
+  }, { passive: true });
+  addEventListener('touchmove', function (e) {
+    if (!touch || state !== 'playing') return;
+    e.preventDefault();
+    var t = e.touches[0];
+    var w = cellPx();
+    var dx = t.clientX - touch.lastX;
+    while (dx <= -w) { tryMove(-1, 0); touch.lastX += w; dx += w; touch.moved = true; }
+    while (dx >= w)  { tryMove(1, 0);  touch.lastX -= w; dx -= w; touch.moved = true; }
+  }, { passive: false });
+  addEventListener('touchend', function (e) {
+    if (!touch) return;
+    var t = e.changedTouches[0];
+    var dy = t.clientY - touch.y;
+    var dt = performance.now() - touch.t0;
+    if (!touch.moved && dt < 350) tryRotate();   // tap
+    else if (dy < -90) tryRotate();              // swipe up
+    else if (dy > 120) hardDrop();               // swipe down
+    touch = null;
+  });
+
   // ---------------- main loop ----------------
   var lastT = performance.now();
   var fpsAcc = 0, fpsN = 0;
@@ -722,7 +799,10 @@
     camera.aspect = innerWidth / innerHeight;
     // keep the whole 20-row board visible on narrow screens
     var tan = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
-    var need = Math.max(12.0 / tan, 6.4 / (tan * camera.aspect)); // 12.0 = board + margin + keys-bar space
+    // phones: the score pill + next box sit at the top corners, so the board
+    // needs extra headroom instead of sliding underneath the panels
+    var needV = innerWidth <= 720 ? 15.5 : 12.0; // 12.0 = board + margin + keys-bar space
+    var need = Math.max(needV / tan, 6.4 / (tan * camera.aspect));
     camBase.z = need;
     camera.aspect = innerWidth / innerHeight;
     camera.updateProjectionMatrix();
