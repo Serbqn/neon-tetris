@@ -532,6 +532,7 @@
     while (nextGroup.children.length) nextGroup.remove(nextGroup.children[0]);
     if (!type) return;
     var def = SHAPES[type];
+    if (!def) return; // defensive: never read .cells of a missing shape
     var xs = def.cells.map(function (c) { return c[0]; });
     var ys = def.cells.map(function (c) { return c[1]; });
     var ox = -(Math.min.apply(null, xs) + Math.max.apply(null, xs)) / 2;
@@ -603,12 +604,14 @@
   }
 
   function tryMove(dx, dy) {
+    if (!cur) return false; // cur is null while the line-clear animation runs
     if (collides(cur.cells, cur.px + dx, cur.py + dy)) return false;
     cur.px += dx; cur.py += dy;
     return true;
   }
 
   function tryRotate() {
+    if (!cur) return false; // no piece to rotate during the clear animation
     // cellsOf() ALREADY applies the new rotation. The extra rotOnce() here
     // made the piece jump 180° on the first press — for I/O/S/Z pieces that
     // looks identical, so rotate felt like it needed two presses.
@@ -633,6 +636,7 @@
   }
 
   function hardDrop() {
+    if (!cur) return; // nothing to slam while rows are clearing
     var d = 0;
     while (tryMove(0, 1)) d++;
     score += d * 2;
