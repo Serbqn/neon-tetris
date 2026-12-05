@@ -216,8 +216,15 @@
   // camera stay put, so the tilt reads as a gentle parallax, not a camera shake
   var world = new THREE.Group();
   scene.add(world);
+  // pivot sits at the BOARD'S CENTER, not the floor: tilting now rotates the
+  // whole diorama around mid-board, so the sway reads as real motion instead of
+  // being invisible (rotating around the floor origin barely moved anything)
+  var sway = new THREE.Group();
+  sway.position.set(0, ROWS / 2, 0);
+  world.add(sway);
   var staticG = new THREE.Group();
-  world.add(staticG);
+  staticG.position.y = -ROWS / 2; // compensate: children keep original coords
+  sway.add(staticG);
 
   // back panel
   var back = new THREE.Mesh(
@@ -304,7 +311,8 @@
 
   // dynamic layer (board cells + active piece + ghost)
   var dyn = new THREE.Group();
-  world.add(dyn);
+  dyn.position.y = -ROWS / 2;
+  sway.add(dyn);
 
   // Rounded boxes with a real bevel: crisp corners, clean silhouette.
   function roundedBoxGeo(w, h, d, radius, bevel) {
@@ -541,10 +549,15 @@
     // a small pretty sway, not an actual control
     var g = Math.max(-25, Math.min(25, e.gamma || 0)) / 25;
     var b = Math.max(-25, Math.min(25, (e.beta || 0) - 45)) / 25;
-    gyro.ty = g * 0.055;
-    gyro.tx = b * 0.04;
+    // bigger than before: with the pivot at board center this is a clear,
+    // gentle table-tilt (~6 deg each way) instead of an invisible nudge
+    gyro.ty = g * 0.10;
+    gyro.tx = b * 0.075;
   }
+  var gyroAsked = false;
   function askGyroPermission() {
+    if (gyroAsked) return;
+    gyroAsked = true;
     try {
       if (typeof DeviceOrientationEvent !== 'undefined' &&
           typeof DeviceOrientationEvent.requestPermission === 'function') {
@@ -557,7 +570,10 @@
       }
     } catch (err) { /* no gyro support */ }
   }
+  // ask on the first interaction — touch OR mouse (some devices/browsers fire
+  // neither touchstart nor a clean gesture otherwise)
   addEventListener('touchstart', askGyroPermission, { once: true, passive: true });
+  addEventListener('mousedown', askGyroPermission, { once: true });
 
   // ---------------- sound ----------------
   var audioCtx = null;
