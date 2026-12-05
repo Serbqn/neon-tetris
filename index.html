@@ -851,25 +851,17 @@
   // tap = rotate · drag sideways = move · drag down = soft drop ·
   // quick flick down = hard drop
   //
-  // Why the old version felt "frozen / no response at all":
-  //  * it tracked e.touches[0], which is NOT necessarily the finger that
-  //    started the drag — a second finger or a palm grazing the screen made
-  //    the game follow the wrong touch, and lifting it silently killed the
-  //    drag (no response until the next touch started)
-  //  * no touchcancel handling: when the browser took a gesture over, the
-  //    stale drag state stayed and swallowed later input
-  //  * when a piece locked and a new one spawned under the resting finger,
-  //    the old anchor stayed at the wall — the next drag yanked the new
-  //    piece across the board in a burst ("sticks to the wall instantly")
-  // Now: the drag is tracked BY IDENTIFIER, cancelled touches clean up, and
-  // the anchor re-centres whenever the active piece changes.
-  // Sensitivity: 2 board-widths of drag per cell, 40px/50px dead zones.
+  // The previous version tried to make the piece follow the finger exactly
+  // (anchor re-centred after every cell). In practice ANY slack made the
+  // piece lag the finger, and each re-centre threw that slack away — so the
+  // next small move yanked the piece a full cell at once ("sticks to the
+  // wall on the tiniest movement") and direction changes felt dead.
+  //
+  // Now it is the classic, reliable touch scheme used by every serious
+  // touch Tetris: the finger decides the DIRECTION, and each new finger
+  // gesture moves the piece one cell per drag step with a time-based
+  // auto-repeat. Movement is always one crisp cell — never a burst.
   var touch = null;
-  function cellPx() {
-    // how many screen pixels one board column is worth, right now
-    var halfW = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * camera.aspect * camBase.z;
-    return innerWidth / (2 * halfW);
-  }
   function findTracked(list) {
     if (!touch) return null;
     for (var i = 0; i < list.length; i++) if (list[i].identifier === touch.id) return list[i];
@@ -879,44 +871,63 @@
     if (state === 'start' || state === 'over') { startGame(); return; }
     if (state !== 'playing' || touch) return; // one drag at a time: extra fingers ignored
     var t = e.changedTouches[0];
-    touch = { id: t.identifier, x: t.clientX, y: t.clientY, lastX: t.clientX, lastY: t.clientY,
-              moved: false, hOn: false, vOn: false, t0: performance.now(), piece: cur };
+    touch = { id: t.identifier, x0: t.clientX, y0: t.clientY,
+              lx: t.clientX, ly: t.clientY, // last point a step was measured from
+              axis: null, moved: false, t0: performance.now(), tLast: performance.now(),
+              piece: cur };
   }, { passive: true });
   addEventListener('touchmove', function (e) {
     if (!touch || state !== 'playing') return;
     e.preventDefault();
     var t = findTracked(e.changedTouches);
     if (!t) return; // some OTHER finger moved — keep ignoring it
-    var w = cellPx();
-    var step = w * 2; // HALF the sensitivity: 2 board-widths per cell
-    // the active piece changed (locked & respawned under the finger):
-    // re-centre the anchor so the new piece never jumps
+    var now = performance.now();
+    // the active piece changed (locked & respawned under the finger): fresh gesture
     if (touch.piece !== cur) {
       touch.piece = cur;
-      touch.x = t.clientX; touch.y = t.clientY;
-      touch.lastX = t.clientX; touch.lastY = t.clientY;
-      touch.hOn = false; touch.vOn = false;
+      touch.axis = null; touch.moved = false;
+      touch.x0 = t.clientX; touch.y0 = t.clientY;
+      touch.lx = t.clientX; touch.ly = t.clientY;
+      touch.t0 = now; touch.tLast = now;
     }
-    // dead zones: must commit before either axis engages
-    if (!touch.hOn && Math.abs(t.clientX - touch.x) > 40) { touch.hOn = true; touch.lastX = t.clientX; touch.moved = true; }
-    if (!touch.vOn && Math.abs(t.clientY - touch.y) > 50) { touch.vOn = true; touch.lastY = t.clientY; touch.moved = true; }
-    if (touch.hOn) {
-      // piece follows the finger; the anchor moves with each consumed cell,
-      // so it stays locked to the finger for the whole drag (and presses
-      // against walls instead of banking up a burst for later)
-      var dx = t.clientX - touch.lastX;
-      while (dx <= -step) { tryMove(-1, 0); touch.lastX += step; dx += step; }
-      while (dx >= step)  { tryMove(1, 0);  touch.lastX -= step; dx -= step; }
-    }
-    if (touch.vOn) {
-      var vstep = w * 3; // even less sensitive vertically
-      var dy = t.clientY - touch.lastY;
-      // only downward drags soft-drop; dragging back up does nothing
-      while (dy >= vstep) {
-        if (tryMove(0, 1)) { score += 1; updateHud(); }
-        touch.lastY += vstep; dy -= vstep;
+    var dx = t.clientX - touch.x0;
+    var dy = t.clientY - touch.y0;
+    if (!touch.axis) {
+      // commit to an axis only once the finger clearly means it
+      if (Math.abs(dx) > 12 || Math.abs(dy) > 12) {
+        touch.axis = Math.abs(dx) >= Math.abs(dy) ? 'h' : 'v';
+        touch.moved = true;
       }
-      if (dy < -vstep) touch.lastY = t.clientY; // re-anchor on upward pull
+      return;
+    }
+    var CELL = 22, REPEAT0 = 160, REPEAT = 70; // ms: first repeat delay, then per step
+    if (touch.axis === 'h') {
+      var step = Math.floor(Math.abs(dx) / CELL);
+      var sign = dx < 0 ? -1 : 1;
+      // a step fires when the finger crossed one more cell OR auto-repeat
+      // kicked in — but ONLY while the finger keeps pressing that direction
+      // (release and re-press resets to zero, so no bursts, no wall-slides)
+      if (step >= 1) {
+        for (var n = 0; n < step && n < 3; n++) tryMove(sign, 0);
+        touch.lx = t.clientX; touch.ly = t.clientY;
+        touch.x0 = touch.lx; touch.y0 = touch.ly;
+        touch.tLast = now;
+      } else if (now - touch.tLast > (touch.t0 + REPEAT0 < now ? REPEAT : REPEAT0)) {
+        // idle repeat: only useful while pressing against a wall
+        tryMove(sign, 0);
+        touch.tLast = now;
+      }
+    } else {
+      var vstep = Math.floor(Math.abs(dy) / (CELL * 1.5));
+      if (dy > 0 && vstep >= 1) {
+        for (var m = 0; m < vstep && m < 2; m++) if (tryMove(0, 1)) { score += 1; updateHud(); }
+        touch.lx = t.clientX; touch.ly = t.clientY;
+        touch.x0 = touch.lx; touch.y0 = touch.ly;
+        touch.tLast = now;
+      } else if (dy > 0 && now - touch.tLast > (touch.t0 + REPEAT0 < now ? REPEAT : REPEAT0)) {
+        if (tryMove(0, 1)) { score += 1; updateHud(); }
+        touch.tLast = now;
+      }
     }
   }, { passive: false });
   function finishTouch(e, cancelled) {
@@ -924,12 +935,14 @@
     var t = findTracked(e.changedTouches);
     if (!t) return; // not our finger
     if (!cancelled) {
-      var dy = t.clientY - touch.y;
+      var dy = t.clientY - touch.y0;
+      var dx = t.clientX - touch.x0;
       var dt = performance.now() - touch.t0;
-      if (!touch.moved && dt < 350) tryRotate();                 // tap = rotate
-      else if (dy < -80 && Math.abs(dy) > Math.abs(t.clientX - touch.x)) tryRotate(); // swipe up
-      // hard drop = quick flick down: needs both distance AND speed
-      else if (dy > 100 && dy / dt > 1.2) hardDrop();
+      if (!touch.axis && dt < 350) tryRotate();                  // tap = rotate
+      else if (!touch.axis && dy < -30) tryRotate();             // short flick up = rotate
+      // hard drop = quick downward flick from (near) the start point:
+      // distance AND speed, so normal soft-drop drags never trigger it
+      else if (dy > 60 && dy / Math.max(dt, 1) > 0.55 && Math.abs(dx) < 40) hardDrop();
     }
     touch = null;
   }
