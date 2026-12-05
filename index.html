@@ -79,6 +79,11 @@
     font-size: 11px; font-weight: 800; color: #ffffff;
     background: #2b3a55; border-radius: 999px; padding: 2px 10px;
   }
+  #overlay .touch-hint { display: none; margin-top: 26px; font-size: 13px; font-weight: 600; line-height: 2.3; color: #d8ecff; }
+  #overlay .touch-hint b {
+    font-size: 11px; font-weight: 800; color: #ffffff;
+    background: #2b3a55; border-radius: 999px; padding: 2px 10px;
+  }
   @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: .35; } }
 
   /* ---------------- phones ----------------
@@ -110,6 +115,9 @@
   }
   @media (pointer: coarse) {
     #keys { display: none; }
+    /* phones get the touch-control cheat sheet instead of keyboard keys */
+    #overlay .controls { display: none; }
+    #overlay .touch-hint { display: block; }
   }
 </style>
 </head>
@@ -139,6 +147,10 @@
   <div class="controls">
     <b>&larr; &rarr;</b> move &nbsp;&middot;&nbsp; <b>&uarr;</b> rotate &nbsp;&middot;&nbsp; <b>&darr;</b> soft drop<br>
     <b>SPACE</b> hard drop &nbsp;&middot;&nbsp; <b>P</b> pause &nbsp;&middot;&nbsp; <b>R</b> restart
+  </div>
+  <div class="touch-hint">
+    <b>tap</b> rotate &nbsp;&middot;&nbsp; <b>drag &larr; &rarr;</b> move<br>
+    <b>drag &darr;</b> soft drop &nbsp;&middot;&nbsp; <b>flick &darr;</b> hard drop
   </div>
 </div>
 
@@ -866,7 +878,17 @@
   });
 
   // ---------------- touch controls ----------------
-  // tap = rotate · drag sideways = move · swipe up = rotate · swipe down = hard drop
+  // tap = rotate · drag sideways = move · drag down = soft drop ·
+  // quick flick down = hard drop
+  //
+  // Sensitivity notes (from playtesting feedback):
+  //  * a 16px dead zone before EITHER axis engages, so a tap (which always
+  //    carries a couple of px of drift) never nudges the piece sideways
+  //  * horizontal movement is 1 cell per 1.35 board-widths instead of a strict
+  //    1:1 — on phones one column is only ~27px, so 1:1 felt twitchy
+  //  * dragging DOWN soft-drops one row per ~1.4 board-widths (the missing
+  //    "move down" control), and only a FAST flick (velocity-based) hard-drops,
+  //    so a slow careful drop never slams the piece
   var touch = null;
   function cellPx() {
     // how many screen pixels one board column is worth, right now
@@ -877,25 +899,44 @@
     if (state === 'start' || state === 'over') { startGame(); return; }
     if (state !== 'playing') return;
     var t = e.touches[0];
-    touch = { x: t.clientX, y: t.clientY, lastX: t.clientX, moved: false, t0: performance.now() };
+    touch = { x: t.clientX, y: t.clientY, lastX: t.clientX, lastY: t.clientY,
+              moved: false, hOn: false, vOn: false, t0: performance.now() };
   }, { passive: true });
   addEventListener('touchmove', function (e) {
     if (!touch || state !== 'playing') return;
     e.preventDefault();
     var t = e.touches[0];
     var w = cellPx();
-    var dx = t.clientX - touch.lastX;
-    while (dx <= -w) { tryMove(-1, 0); touch.lastX += w; dx += w; touch.moved = true; }
-    while (dx >= w)  { tryMove(1, 0);  touch.lastX -= w; dx -= w; touch.moved = true; }
+    // dead zone: neither axis engages until the finger really committed
+    if (!touch.hOn && Math.abs(t.clientX - touch.x) > 16) { touch.hOn = true; touch.lastX = t.clientX; }
+    if (!touch.vOn && Math.abs(t.clientY - touch.y) > 16) { touch.vOn = true; touch.lastY = t.clientY; }
+    if (touch.hOn) {
+      var step = w * 1.35;
+      var dx = t.clientX - touch.lastX;
+      while (dx <= -step) { tryMove(-1, 0); touch.lastX += step; dx += step; touch.moved = true; }
+      while (dx >= step)  { tryMove(1, 0);  touch.lastX -= step; dx -= step; touch.moved = true; }
+    }
+    if (touch.vOn) {
+      var vstep = w * 1.4;
+      var dy = t.clientY - touch.lastY;
+      // only downward drags soft-drop; dragging back up does nothing
+      while (dy >= vstep) {
+        if (tryMove(0, 1)) { score += 1; updateHud(); }
+        touch.lastY += vstep; dy -= vstep; touch.moved = true;
+      }
+      if (dy < -vstep) touch.lastY = t.clientY; // re-anchor on upward pull
+    }
   }, { passive: false });
   addEventListener('touchend', function (e) {
     if (!touch) return;
     var t = e.changedTouches[0];
     var dy = t.clientY - touch.y;
     var dt = performance.now() - touch.t0;
-    if (!touch.moved && dt < 350) tryRotate();   // tap
-    else if (dy < -90) tryRotate();              // swipe up
-    else if (dy > 120) hardDrop();               // swipe down
+    if (!touch.moved && dt < 350) tryRotate();                 // tap = rotate
+    else if (dy < -80 && Math.abs(dy) > Math.abs(t.clientX - touch.x)) tryRotate(); // swipe up
+    // hard drop = quick flick down: needs both distance AND speed, so a slow
+    // soft-drop drag ending near the floor never slams the piece
+    else if (dy > 70 && dy / dt > 0.9) hardDrop();
     touch = null;
   });
 
