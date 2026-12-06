@@ -403,8 +403,10 @@
   }
 
   var solidInst = makeInstanced(new THREE.MeshLambertMaterial({}), boxGeo);
+  // ghost (landing preview): kept VERY faint — with the dark theme it only
+  // needs to hint where the piece lands, not glow like a solid cube
   var ghostInst = makeInstanced(new THREE.MeshLambertMaterial({
-    transparent: true, opacity: 0.5, emissive: 0xffffff, emissiveIntensity: 0.12, depthWrite: false
+    transparent: true, opacity: 0.16, emissive: 0xffffff, emissiveIntensity: 0.04, depthWrite: false
   }), boxGeo);
 
   // No sticker outline at all: the crispness comes from the geometry
